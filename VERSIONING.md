@@ -115,7 +115,8 @@ There is no date or feature list attached to it.
 | `0.1.0` | 2026-07-09 | first release | The JavaScript packages still read `1.0.0` in this tag (an inconsistency, corrected in 0.2.0). |
 | `0.2.0` | 2026-09-09 | minor | Sealed `ri.v1` snapshots, Repository Lineage, accounts. Versions aligned across all packages. |
 | `0.3.0` | 2026-09-26 | minor | Reliability and truthfulness release (see the release notes). Published before this policy existed. It is not being re-cut. |
+| `0.4.0` | 2026-12-01 | minor | One-command Docker Compose self-hosting (a new `SECRETS_DIR` setting), upload-ingestion authentication and bounds, `HEAD` and weighted `Accept` on the SPA shell, and a dependency-advisory sweep. First release cut under this policy. |
 
-No release was skipped between these. There has not yet been a patch release; every release so far
-has been cut when a batch of work was ready rather than by these rules, which is what this file
-now settles.
+No release was skipped between these. There has not yet been a patch release. Releases up to
+`0.3.0` were cut when a batch of work was ready rather than by these rules; `0.4.0` is the first
+cut by them.
