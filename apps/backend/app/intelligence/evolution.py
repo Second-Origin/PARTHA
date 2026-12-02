@@ -411,9 +411,7 @@ def correspond(
         from_keys = {node.stable_key for node in from_by_kind.get(kind, ())}
         to_keys = {node.stable_key for node in to_by_kind.get(kind, ())}
         for key in sorted(from_keys & to_keys):
-            matched.append(
-                Correspondence(node_kind=kind, from_key=key, to_key=key, method=METHOD_EXACT_KEY)
-            )
+            matched.append(Correspondence(node_kind=kind, from_key=key, to_key=key, method=METHOD_EXACT_KEY))
         remaining_from = from_keys - to_keys
         remaining_to = to_keys - from_keys
         if remaining_from:
@@ -436,9 +434,7 @@ def correspond(
                 break
             discriminator = {key: pick(kind, key) for key in (*left, *right)}
             for from_key, to_key in _unique_bucket_matches(left, right, discriminator):
-                matched.append(
-                    Correspondence(node_kind=kind, from_key=from_key, to_key=to_key, method=method)
-                )
+                matched.append(Correspondence(node_kind=kind, from_key=from_key, to_key=to_key, method=method))
                 open_from[kind].discard(from_key)
                 open_to[kind].discard(to_key)
 
@@ -471,7 +467,9 @@ def correspond(
         for score, from_key, to_key in scored:
             if from_key in taken_from or to_key in taken_to:
                 continue
-            rivals = [other for other_score, other in best_by_from[from_key] if other_score == score and other != to_key]
+            rivals = [
+                other for other_score, other in best_by_from[from_key] if other_score == score and other != to_key
+            ]
             if rivals:
                 ambiguous.append(
                     Correspondence(

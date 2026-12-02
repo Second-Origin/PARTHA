@@ -278,12 +278,8 @@ def test_delta_refuses_two_unlineaged_imports_even_of_the_same_source(client, ma
     # same codebase, so the comparison is refused rather than assumed.
     owner = make_auth_headers(f"delta-standalone-{uuid4().hex}@example.com")
     repo = f"standalone-{uuid4().hex[:8]}"
-    left = _revision_with_snapshot(
-        owner["user"]["id"], repo=repo, seed="u1", file_path="main.py", standalone=True
-    )
-    right = _revision_with_snapshot(
-        owner["user"]["id"], repo=repo, seed="u2", file_path="app/main.py", standalone=True
-    )
+    left = _revision_with_snapshot(owner["user"]["id"], repo=repo, seed="u1", file_path="main.py", standalone=True)
+    right = _revision_with_snapshot(owner["user"]["id"], repo=repo, seed="u2", file_path="app/main.py", standalone=True)
 
     response = client.get(
         f"/intelligence/v1/snapshots/{left}/delta?toSnapshotId={right}",
