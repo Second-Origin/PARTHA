@@ -150,3 +150,97 @@ class RiEvidenceResponsePage(CamelModel):
     schema_version: SchemaVersion
     data: list[RiEvidenceResponse]
     pagination: RiPagination
+
+
+# ---------------------------------------------------------------------------
+# Cross-revision comparison (#219)
+
+NodeChangeKind = Literal["added", "removed", "unchanged", "modified", "moved", "renamed", "moved_and_renamed"]
+EdgeChangeKind = Literal["added", "removed", "unchanged"]
+CorrespondenceMethod = Literal["exact_key", "qualified_name", "path_basename", "neighbourhood"]
+CorrespondenceStatus = Literal["matched", "ambiguous"]
+#: Whether a relationship difference can be read as a change to the repository.
+#: ``producer_change`` means an extractor present on only one side produced it,
+#: and ``undetermined`` means the evidence does not support either reading.
+ChangeAttribution = Literal["code", "producer_change", "undetermined"]
+
+
+class RiCorrespondenceLinkResponse(CamelModel):
+    node_kind: str
+    from_key: str
+    to_key: str
+    #: The rule that proved this link. There is no confidence score: a match is
+    #: justified by a stated method or it is not reported as a match.
+    method: CorrespondenceMethod
+    status: CorrespondenceStatus
+    #: Only populated for an ambiguous link: the candidates the evidence could
+    #: not separate.
+    rivals: list[str] = Field(default_factory=list)
+
+
+class RiCorrespondenceSummaryResponse(CamelModel):
+    matched: int
+    ambiguous: int
+    unmatched_from: int
+    unmatched_to: int
+    #: Matched links by the method that proved them.
+    methods: dict[str, int] = Field(default_factory=dict)
+
+
+class RiComparabilityResponse(CamelModel):
+    """Whether the two snapshots were produced the same way.
+
+    When either flag is true, part of the difference is attributable to the
+    extraction rather than to the repository.
+    """
+
+    producers_differ: bool
+    config_differs: bool
+    comparable_without_caveat: bool
+
+
+class RiNodeChangeResponse(CamelModel):
+    node_kind: str
+    change: NodeChangeKind
+    from_key: str | None = None
+    to_key: str | None = None
+    #: Empty for a pure addition or removal, where no correspondence was needed.
+    method: str = ""
+    changed_fields: list[str] = Field(default_factory=list)
+
+
+class RiEdgeChangeResponse(CamelModel):
+    change: EdgeChangeKind
+    predicate: str
+    #: Endpoints are reported in the newer snapshot's key space, so a
+    #: relationship that survived a move reads as unchanged.
+    subject_key: str
+    object_key: str
+    producer: str = ""
+    attributable_to: ChangeAttribution
+    #: The original endpoints, when they were projected through a
+    #: correspondence, so the older triple stays inspectable.
+    from_subject_key: str | None = None
+    from_object_key: str | None = None
+
+
+class RiDeltaResponse(CamelModel):
+    schema_version: SchemaVersion
+    from_snapshot_id: str
+    to_snapshot_id: str
+    from_revision: str
+    to_revision: str
+    comparability: RiComparabilityResponse
+    correspondence: RiCorrespondenceSummaryResponse
+    #: Links the evidence could not decide, reported rather than guessed. Their
+    #: endpoints also appear as a removal and an addition.
+    ambiguous: list[RiCorrespondenceLinkResponse] = Field(default_factory=list)
+    nodes: list[RiNodeChangeResponse] = Field(default_factory=list)
+    edges: list[RiEdgeChangeResponse] = Field(default_factory=list)
+    #: Counts are computed over every change, including any the caps truncated.
+    node_counts: dict[str, int] = Field(default_factory=dict)
+    edge_counts: dict[str, int] = Field(default_factory=dict)
+    node_total: int
+    edge_total: int
+    node_limit_reached: bool
+    edge_limit_reached: bool

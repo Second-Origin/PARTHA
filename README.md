@@ -45,7 +45,8 @@ Each surface reads the sealed snapshot for the analysed revision:
 - **Dependency Graph** — direct declarations from `package.json`, `pyproject.toml`, and `requirements.txt`, with resolved pins from two lockfile formats recorded as resolutions, never as direct edges.
 - **Engineering Review** — findings that are each backed by a stored evidence span; unassessed categories stay visible. References into third-party or platform code, local names and non-code assets are not reported as findings. No score, grade, or health percentage.
 - **Repository Insights** — defined counts, ratios, diagnostics, and coverage from one snapshot. No change-over-time claims.
-- **Repository Lineage** — repeated imports of the same repository and branch grouped into a durable history, browsable through the API and UI. This is revision *history*, not cross-revision comparison.
+- **Repository Lineage** — repeated imports of the same repository and branch grouped into a durable history, browsable through the API and UI. This is revision *history*; comparing two of those revisions is the next capability.
+- **Revision comparison** — a structural delta between two sealed snapshots of one repository: what was added, removed, moved, renamed or modified, and which relationships appeared or disappeared. Moves and renames are resolved by tiered entity correspondence that records the rule which proved each match, reports candidates it cannot separate as ambiguous instead of pairing them, and attributes every relationship difference to the code or to a change in the extractor set.
 - **Documentation & export** — structural documentation, and Review / Documentation / Architecture / Dependencies exported through one JSON / Markdown / HTML / PDF pipeline.
 - **Optional AI context** — per-user provider configuration with encrypted keys and a deployment-owned egress allowlist. Providers receive structural facts and observed paths only — never source bytes or line spans — so answers carry no automatic citations.
 
@@ -199,7 +200,7 @@ The [development guide](docs/DEVELOPMENT.md) covers the full test / lint / build
 - **Narrow semantic coverage.** The deepest extraction is for supported Python and TypeScript/JavaScript constructs; other languages contribute file inventory. Role, module, layer, framework, and entry-point classification can be heuristic.
 - **Narrow dependency coverage.** Three manifest formats and two lockfile formats; no transitive resolution, no vulnerability or outdated-version scanning.
 - **Whole-repository analysis.** Every analysis re-reads the whole repository. There is no incremental re-analysis.
-- **No cross-revision comparison.** Lineage preserves revision history; it does not diff two snapshots, detect renames or moves, or compute a historical blast radius. Change-impact analysis is single-snapshot structural traversal only.
+- **Bounded revision comparison.** Two snapshots of one repository can be compared, but identity recovery across arbitrary refactors is not guaranteed: correspondence reports what it cannot separate rather than guessing, and duplicate or anonymous symbols have no content-based discriminator (RFC-0001 §15). No severity or ranking is produced, and there is no change-aware blast radius — change-impact analysis remains single-snapshot structural traversal.
 - **Optional AI can be external.** Depending on configuration, AI calls a configured provider; only local providers keep everything on the host. See the [egress policy](docs/security/AI_PROVIDER_EGRESS.md).
 - **In-process worker.** One daemon worker thread inside the API process handles one analysis job at a time; there is no separate worker service or job queue.
 
