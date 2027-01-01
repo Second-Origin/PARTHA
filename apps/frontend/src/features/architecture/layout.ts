@@ -85,7 +85,8 @@ export function getLayoutedElements(
 
   const orderedLayers = getOrderedLayers(filteredNodes, options?.layers);
   const layerPositions = getLayerPositions(filteredNodes, orderedLayers, g, direction);
-
+  const maxDependents = archNodes.reduce((max, node) => Math.max(max, node.dependents.length), 1);
+  
   const nodes: ArchFlowNode[] = filteredNodes.map((node) => {
     const pos = layerPositions.get(node.id) || g.node(node.id);
     return {
@@ -104,7 +105,7 @@ export function getLayoutedElements(
         complexity: node.estimatedComplexity,
         isSelected: false,
         isHighlighted: false,
-        heatmapIntensity: computeHeatmapIntensity(node, archNodes, heatmapMode),
+        heatmapIntensity: computeHeatmapIntensity(node, maxDependents, heatmapMode),
         isBookmarked: bookmarks.has(node.id),
       },
     };
@@ -230,18 +231,16 @@ function getSubtreeIds(rootId: string, nodes: ArchNode[], edges: ArchEdge[]): Se
   return ids;
 }
 
-function computeHeatmapIntensity(node: ArchNode, allNodes: ArchNode[], mode: HeatmapMode): number {
+function computeHeatmapIntensity(node: ArchNode, maxDeps: number, mode: HeatmapMode): number {
   if (mode === 'none') return 0;
 
   switch (mode) {
     case 'usage': {
-      const maxDeps = Math.max(...allNodes.map((n) => n.dependents.length), 1);
       return node.dependents.length / maxDeps;
     }
     case 'critical': {
       // Real signals only (#217): dependents count and file count, both from
       // the sealed snapshot. No complexity term -- nothing measures it today.
-      const maxDeps = Math.max(...allNodes.map((n) => n.dependents.length), 1);
       const score = (node.dependents.length / maxDeps) * 0.6 + (node.files.length > 3 ? 0.4 : 0);
       return Math.min(score, 1);
     }
