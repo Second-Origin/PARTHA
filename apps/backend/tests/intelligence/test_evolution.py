@@ -11,6 +11,7 @@ from app.intelligence.evolution import (
     AMBIGUOUS,
     ATTRIBUTABLE_TO_CODE,
     ATTRIBUTABLE_TO_PRODUCER,
+    ATTRIBUTABLE_UNKNOWN,
     MATCHED,
     METHOD_EXACT_KEY,
     METHOD_NEIGHBOURHOOD,
@@ -424,3 +425,37 @@ def test_correspondence_is_one_to_one():
     assert links.matched == ()
     to_keys = [link.to_key for link in links.matched]
     assert len(to_keys) == len(set(to_keys))
+
+
+def test_reverse_neighbourhood_ties_are_ambiguous_not_matched():
+    dep = NodeFact("dep:pypi:fastapi", "dependency")
+    before = [dep, file_node("a.py"), file_node("b.py")]
+    after = [dep, file_node("c.py")]
+    before_edges = [EdgeFact(f"file:{name}.py", "imports", dep.stable_key) for name in ("a", "b")]
+    after_edges = [EdgeFact("file:c.py", "imports", dep.stable_key)]
+    links = correspond(before, after, before_edges, after_edges)
+    assert not [link for link in links.matched if link.node_kind == "file"]
+    assert {link.from_key for link in links.ambiguous} == {"file:a.py", "file:b.py"}
+    assert all(link.rivals for link in links.ambiguous)
+    delta = classify_delta(before, after, before_edges, after_edges, correspondence=links)
+    assert delta.node_counts() == {ADDED: 1, REMOVED: 2}
+
+
+def test_common_producer_with_changed_version_or_config_is_undetermined():
+    node_a = file_node("a.py")
+    node_b = file_node("b.py")
+    nodes = [node_a, node_b]
+    edge = EdgeFact(node_a.stable_key, "imports", node_b.stable_key, producer="resolver")
+    for producer_hash, config_hash in (("h2", "c1"), ("h1", "c2"), ("h2", "c2")):
+        producers = ProducerContext(
+            from_producers=frozenset({"resolver"}),
+            to_producers=frozenset({"resolver"}),
+            from_producer_set_hash="h1",
+            to_producer_set_hash=producer_hash,
+            from_config_hash="c1",
+            to_config_hash=config_hash,
+        )
+        added = classify_delta(nodes, nodes, [], [edge], producers=producers)
+        removed = classify_delta(nodes, nodes, [edge], [], producers=producers)
+        assert added.edges[0].attributable_to == ATTRIBUTABLE_UNKNOWN
+        assert removed.edges[0].attributable_to == ATTRIBUTABLE_UNKNOWN

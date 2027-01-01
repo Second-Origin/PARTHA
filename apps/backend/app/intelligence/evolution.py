@@ -386,8 +386,8 @@ def correspond(
        sides.
     4. ``neighbourhood`` -- whatever is left, matched on the relationships
        around it, with neighbours rewritten through the correspondence decided
-       so far. A candidate must clear ``neighbourhood_floor`` and must beat the
-       runner-up outright; a tie is reported as ambiguous.
+       so far. A candidate must clear ``neighbourhood_floor`` and be the unique best
+       match in both directions; a tie is reported as ambiguous.
 
     Correspondence is one-to-one. Nothing is matched twice, and anything left
     over is reported as unmatched rather than forced into a pair.
@@ -459,17 +459,23 @@ def correspond(
         scored.sort(key=lambda item: (-item[0], item[1], item[2]))
 
         best_by_from: dict[str, list[tuple[float, str]]] = defaultdict(list)
+        best_by_to: dict[str, list[tuple[float, str]]] = defaultdict(list)
         for score, from_key, to_key in scored:
             best_by_from[from_key].append((score, to_key))
+            best_by_to[to_key].append((score, from_key))
 
         taken_from: set[str] = set()
         taken_to: set[str] = set()
         for score, from_key, to_key in scored:
-            if from_key in taken_from or to_key in taken_to:
+            if from_key in taken_from:
                 continue
-            rivals = [
+            # A one-sided win is not sufficient evidence. Never fall back to
+            # a runner-up after a better candidate was matched elsewhere.
+            if score != best_by_from[from_key][0][0] or score != best_by_to[to_key][0][0]:
+                continue
+            rivals = {
                 other for other_score, other in best_by_from[from_key] if other_score == score and other != to_key
-            ]
+            } | {other for other_score, other in best_by_to[to_key] if other_score == score and other != from_key}
             if rivals:
                 ambiguous.append(
                     Correspondence(
@@ -571,7 +577,8 @@ def _attribute(producer: str, producers: ProducerContext, *, side: str) -> str:
         return ATTRIBUTABLE_UNKNOWN if not producers.comparable_without_caveat else ATTRIBUTABLE_TO_CODE
     known_both = producer in producers.from_producers and producer in producers.to_producers
     if known_both:
-        return ATTRIBUTABLE_TO_CODE
+        # A common producer name does not establish unchanged version or configuration.
+        return ATTRIBUTABLE_TO_CODE if producers.comparable_without_caveat else ATTRIBUTABLE_UNKNOWN
     present_other_side = producer in (producers.from_producers if side == "to" else producers.to_producers)
     if not present_other_side:
         return ATTRIBUTABLE_TO_PRODUCER
