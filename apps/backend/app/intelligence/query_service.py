@@ -9,8 +9,15 @@ from typing import Any
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import NotFoundError, UnsupportedSchemaVersionError
+from app.core.exceptions import NotFoundError, UnsupportedSchemaVersionError, ValidationServiceError
 from app.intelligence.classification import layer_for_role
+from app.intelligence.evolution import (
+    EdgeFact,
+    GraphDelta,
+    NodeFact,
+    ProducerContext,
+    classify_delta,
+)
 from app.models.snapshot import (
     RiAssertion,
     RiDerivation,
@@ -68,6 +75,13 @@ IMPACT_TRAVERSAL_PREDICATES = ("depends_on", "imports")
 #: result at the requested depth.
 IMPACT_MAX_DEPTH = 10
 IMPACT_MAX_RESULTS_PER_DIRECTION = 100
+
+#: A revision pair can differ in more entities than any caller wants in one
+#: response, so each collection in a delta is capped and the response says when
+#: the cap truncated it. Deciding correspondence needs the whole graph, so the
+#: cap applies to what is returned, never to what is compared -- the counts are
+#: always computed over every change.
+DELTA_MAX_CHANGES_PER_COLLECTION = 500
 
 
 def batched_ids[T](values: Sequence[T], size: int = SNAPSHOT_IN_CLAUSE_BATCH_SIZE) -> Iterator[list[T]]:
@@ -203,6 +217,19 @@ class SnapshotImpact:
     depth: int
     dependents: SnapshotImpactDirection
     dependencies: SnapshotImpactDirection
+
+
+@dataclass(frozen=True)
+class SnapshotDelta:
+    """One classified comparison of two sealed snapshots of the same repository."""
+
+    from_snapshot: RiSnapshot
+    to_snapshot: RiSnapshot
+    delta: GraphDelta
+    node_total: int
+    edge_total: int
+    node_limit_reached: bool
+    edge_limit_reached: bool
 
 
 class SnapshotQueryService:
@@ -714,6 +741,125 @@ class SnapshotQueryService:
             depth=depth,
             dependents=self._impact_direction(snapshot, node_key=node_key, depth=depth, outbound=False),
             dependencies=self._impact_direction(snapshot, node_key=node_key, depth=depth, outbound=True),
+        )
+
+    def delta(self, from_snapshot_id: str, to_snapshot_id: str) -> SnapshotDelta:
+        """Compare two sealed snapshots of one repository (#219).
+
+        Both snapshots are resolved through :meth:`_snapshot`, so a snapshot
+        belonging to another owner is indistinguishable from one that does not
+        exist.
+
+        The two snapshots must describe the same repository, which is not the
+        same thing as sharing a ``repository_id``. A ``repositories`` row is
+        pinned to one revision (RFC §3.3), so two revisions of one codebase are
+        two rows grouped into a :class:`RepositoryLineage` (RFC-0002). Both
+        forms are therefore accepted:
+
+        - the **same lineage**, which is the ordinary case -- two imports of the
+          same GitHub repository and branch at different commits;
+        - the **same repository row**, which compares two snapshots of a single
+          revision, as when the extractor set or its configuration changed.
+
+        Anything else is refused rather than answered. Two unrelated key spaces
+        produce a delta in which everything was removed and everything else
+        added: noise shaped like a result.
+
+        Correspondence needs the complete graph on both sides, so the whole node
+        and edge set is loaded for each snapshot. Only the returned collections
+        are capped; the counts always describe every change.
+        """
+
+        from app.models.repository import RepositoryRecord
+
+        from_snapshot = self._snapshot(from_snapshot_id)
+        to_snapshot = self._snapshot(to_snapshot_id)
+
+        same_repository = from_snapshot.repository_id == to_snapshot.repository_id
+        same_lineage = False
+        if not same_repository:
+            from_repository = self.db.get(RepositoryRecord, from_snapshot.repository_id)
+            to_repository = self.db.get(RepositoryRecord, to_snapshot.repository_id)
+            from_lineage = from_repository.lineage_id if from_repository is not None else None
+            to_lineage = to_repository.lineage_id if to_repository is not None else None
+            # An unlineaged import -- every upload, and any GitHub row whose ref
+            # did not resolve (RFC-0002 §4.3) -- has a null lineage, and two
+            # nulls are not a relationship.
+            same_lineage = from_lineage is not None and from_lineage == to_lineage
+        if not (same_repository or same_lineage):
+            raise ValidationServiceError(
+                "Snapshots must describe the same repository: either the same revision, "
+                "or two revisions grouped into one lineage.",
+                details={"from": from_snapshot.snapshot_id, "to": to_snapshot.snapshot_id},
+            )
+
+        delta = classify_delta(
+            self._node_facts(from_snapshot),
+            self._node_facts(to_snapshot),
+            self._edge_facts(from_snapshot),
+            self._edge_facts(to_snapshot),
+            producers=self._producer_context(from_snapshot, to_snapshot),
+        )
+        cap = DELTA_MAX_CHANGES_PER_COLLECTION
+        return SnapshotDelta(
+            from_snapshot=from_snapshot,
+            to_snapshot=to_snapshot,
+            delta=delta,
+            node_total=len(delta.nodes),
+            edge_total=len(delta.edges),
+            node_limit_reached=len(delta.nodes) > cap,
+            edge_limit_reached=len(delta.edges) > cap,
+        )
+
+    def _node_facts(self, snapshot: RiSnapshot) -> list[NodeFact]:
+        rows = self.db.scalars(
+            select(RiNode).where(RiNode.snapshot_id == snapshot.snapshot_id).order_by(RiNode.stable_key)
+        ).all()
+        return [
+            NodeFact(
+                stable_key=row.stable_key,
+                node_kind=row.node_kind,
+                name=row.name,
+                language=row.language,
+            )
+            for row in rows
+        ]
+
+    def _edge_facts(self, snapshot: RiSnapshot) -> list[EdgeFact]:
+        rows = self.db.scalars(
+            select(RiEdge)
+            .where(RiEdge.snapshot_id == snapshot.snapshot_id)
+            .order_by(RiEdge.subject_key, RiEdge.predicate, RiEdge.object_key)
+        ).all()
+        return [
+            EdgeFact(
+                subject_key=row.subject_key,
+                predicate=row.predicate,
+                object_key=row.object_key,
+                producer=row.producer,
+            )
+            for row in rows
+        ]
+
+    @staticmethod
+    def _producer_context(from_snapshot: RiSnapshot, to_snapshot: RiSnapshot) -> ProducerContext:
+        """Build the attribution context from both snapshots' producer sets.
+
+        ``producer_version_set`` holds ``producer@version`` identifiers while an
+        edge records the producer name on its own, so the names are taken from
+        the left of the last ``@``.
+        """
+
+        def names(producer_version_set: Sequence[str] | None) -> frozenset[str]:
+            return frozenset(str(entry).rpartition("@")[0] or str(entry) for entry in (producer_version_set or ()))
+
+        return ProducerContext(
+            from_producers=names(from_snapshot.producer_version_set),
+            to_producers=names(to_snapshot.producer_version_set),
+            from_producer_set_hash=from_snapshot.producer_set_hash,
+            to_producer_set_hash=to_snapshot.producer_set_hash,
+            from_config_hash=from_snapshot.config_hash,
+            to_config_hash=to_snapshot.config_hash,
         )
 
     def references(self, snapshot_id: str, *, offset: int, limit: int) -> tuple[RiSnapshot, list[RiEdge], int]:

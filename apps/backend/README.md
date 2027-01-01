@@ -347,5 +347,6 @@ are implementation details, the API is the contract.
 | `GET /{snapshot_id}/references` | Where a node is referenced. |
 | `GET /{snapshot_id}/paths` | Resolved paths between nodes. |
 | `GET /{snapshot_id}/impact` | Directional traversal over resolved import and dependency edges. It does **not** compare revisions or calculate churn — this is reachability within one snapshot, not change impact over time. |
+| `GET /{snapshot_id}/delta` | Structural delta against a second sealed snapshot of the same repository (`?toSnapshotId=`): added, removed, moved, renamed and modified entities plus added and removed relationships. Correspondence records the rule that proved each match and reports what it cannot separate as ambiguous; every relationship difference is attributed to the code or to a change in the extractor set. Returned collections are capped, and the counts cover every change. |
 | `GET /{snapshot_id}/assertions` | Inferred assertions, kept separate from observed facts, each with its derivation chain. |
 | `GET /{snapshot_id}/evidence` | Stored evidence for a fact, with its exact span in the stored revision. |

@@ -603,6 +603,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/intelligence/v1/snapshots/{snapshot_id}/delta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Delta */
+        get: operations["get_delta_intelligence_v1_snapshots__snapshot_id__delta_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/intelligence/v1/snapshots/{snapshot_id}/evidence": {
         parameters: {
             query?: never;
@@ -2500,6 +2517,125 @@ export interface components {
              */
             schemaVersion: "ri.v1";
         };
+        /**
+         * RiComparabilityResponse
+         * @description Whether the two snapshots were produced the same way.
+         *
+         *     When either flag is true, part of the difference is attributable to the
+         *     extraction rather than to the repository.
+         */
+        RiComparabilityResponse: {
+            /** Comparablewithoutcaveat */
+            comparableWithoutCaveat: boolean;
+            /** Configdiffers */
+            configDiffers: boolean;
+            /** Producersdiffer */
+            producersDiffer: boolean;
+        };
+        /** RiCorrespondenceLinkResponse */
+        RiCorrespondenceLinkResponse: {
+            /** Fromkey */
+            fromKey: string;
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "exact_key" | "qualified_name" | "path_basename" | "neighbourhood";
+            /** Nodekind */
+            nodeKind: string;
+            /** Rivals */
+            rivals?: string[];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "matched" | "ambiguous";
+            /** Tokey */
+            toKey: string;
+        };
+        /** RiCorrespondenceSummaryResponse */
+        RiCorrespondenceSummaryResponse: {
+            /** Ambiguous */
+            ambiguous: number;
+            /** Matched */
+            matched: number;
+            /** Methods */
+            methods?: {
+                [key: string]: number;
+            };
+            /** Unmatchedfrom */
+            unmatchedFrom: number;
+            /** Unmatchedto */
+            unmatchedTo: number;
+        };
+        /** RiDeltaResponse */
+        RiDeltaResponse: {
+            /** Ambiguous */
+            ambiguous?: components["schemas"]["RiCorrespondenceLinkResponse"][];
+            comparability: components["schemas"]["RiComparabilityResponse"];
+            correspondence: components["schemas"]["RiCorrespondenceSummaryResponse"];
+            /** Edgecounts */
+            edgeCounts?: {
+                [key: string]: number;
+            };
+            /** Edgelimitreached */
+            edgeLimitReached: boolean;
+            /** Edges */
+            edges?: components["schemas"]["RiEdgeChangeResponse"][];
+            /** Edgetotal */
+            edgeTotal: number;
+            /** Fromrevision */
+            fromRevision: string;
+            /** Fromsnapshotid */
+            fromSnapshotId: string;
+            /** Nodecounts */
+            nodeCounts?: {
+                [key: string]: number;
+            };
+            /** Nodelimitreached */
+            nodeLimitReached: boolean;
+            /** Nodes */
+            nodes?: components["schemas"]["RiNodeChangeResponse"][];
+            /** Nodetotal */
+            nodeTotal: number;
+            /**
+             * Schemaversion
+             * @constant
+             */
+            schemaVersion: "ri.v1";
+            /** Torevision */
+            toRevision: string;
+            /** Tosnapshotid */
+            toSnapshotId: string;
+        };
+        /** RiEdgeChangeResponse */
+        RiEdgeChangeResponse: {
+            /**
+             * Attributableto
+             * @enum {string}
+             */
+            attributableTo: "code" | "producer_change" | "undetermined";
+            /**
+             * Change
+             * @enum {string}
+             */
+            change: "added" | "removed" | "unchanged";
+            /** Fromobjectkey */
+            fromObjectKey?: string | null;
+            /** Fromsubjectkey */
+            fromSubjectKey?: string | null;
+            /** Objectkey */
+            objectKey: string;
+            /** Predicate */
+            predicate: string;
+            /**
+             * Producer
+             * @default
+             */
+            producer: string;
+            /** Subjectkey */
+            subjectKey: string;
+        };
         /** RiEdgeResponse */
         RiEdgeResponse: {
             /** Derivedfrom */
@@ -2621,6 +2757,27 @@ export interface components {
              * @constant
              */
             schemaVersion: "ri.v1";
+        };
+        /** RiNodeChangeResponse */
+        RiNodeChangeResponse: {
+            /**
+             * Change
+             * @enum {string}
+             */
+            change: "added" | "removed" | "unchanged" | "modified" | "moved" | "renamed" | "moved_and_renamed";
+            /** Changedfields */
+            changedFields?: string[];
+            /** Fromkey */
+            fromKey?: string | null;
+            /**
+             * Method
+             * @default
+             */
+            method: string;
+            /** Nodekind */
+            nodeKind: string;
+            /** Tokey */
+            toKey?: string | null;
         };
         /** RiNodeResponse */
         RiNodeResponse: {
@@ -6835,6 +6992,172 @@ export interface operations {
                      *     }
                      */
                     "application/json": components["schemas"]["RiAssertionsResponse"];
+                };
+            };
+            /** @description Authentication is required or the access token is invalid. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "unauthorized",
+                     *       "message": "Not authenticated.",
+                     *       "request_id": "req_01HXYZEXAMPLE"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The requested resource does not exist or is not accessible to this user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "not_found",
+                     *       "message": "Repository not found.",
+                     *       "details": {
+                     *         "repositoryId": "11111111-1111-1111-1111-111111111111"
+                     *       },
+                     *       "request_id": "req_01HXYZEXAMPLE"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The request could not be validated. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "request_validation_error",
+                     *       "message": "Request validation failed.",
+                     *       "details": {
+                     *         "errors": [
+                     *           {
+                     *             "loc": [
+                     *               "body",
+                     *               "url"
+                     *             ],
+                     *             "msg": "Field required"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "request_id": "req_01HXYZEXAMPLE"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The request-rate limit has been exceeded. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "rate_limited",
+                     *       "message": "Too many requests. Try again shortly.",
+                     *       "details": {
+                     *         "retryAfterSeconds": 30
+                     *       },
+                     *       "request_id": "req_01HXYZEXAMPLE"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description An unexpected server error occurred. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "code": "internal_server_error",
+                     *       "message": "An unexpected error occurred.",
+                     *       "request_id": "req_01HXYZEXAMPLE"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_delta_intelligence_v1_snapshots__snapshot_id__delta_get: {
+        parameters: {
+            query: {
+                /** @description The newer sealed snapshot to compare against, in the same repository. */
+                toSnapshotId: string;
+            };
+            header?: never;
+            path: {
+                snapshot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Structural delta between two sealed snapshots of one repository, with entity correspondence and code-versus-producer attribution. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "schemaVersion": "ri.v1",
+                     *       "fromSnapshotId": "snap_older",
+                     *       "toSnapshotId": "snap_newer",
+                     *       "fromRevision": "sha256:aaaaaaaa",
+                     *       "toRevision": "sha256:bbbbbbbb",
+                     *       "comparability": {
+                     *         "producersDiffer": false,
+                     *         "configDiffers": false,
+                     *         "comparableWithoutCaveat": true
+                     *       },
+                     *       "correspondence": {
+                     *         "matched": 2,
+                     *         "ambiguous": 0,
+                     *         "unmatchedFrom": 0,
+                     *         "unmatchedTo": 0,
+                     *         "methods": {
+                     *           "exact_key": 1,
+                     *           "path_basename": 1
+                     *         }
+                     *       },
+                     *       "ambiguous": [],
+                     *       "nodes": [
+                     *         {
+                     *           "nodeKind": "file",
+                     *           "change": "moved",
+                     *           "fromKey": "file:main.py",
+                     *           "toKey": "file:app/main.py",
+                     *           "method": "path_basename",
+                     *           "changedFields": []
+                     *         }
+                     *       ],
+                     *       "edges": [],
+                     *       "nodeCounts": {
+                     *         "moved": 1
+                     *       },
+                     *       "edgeCounts": {},
+                     *       "nodeTotal": 1,
+                     *       "edgeTotal": 0,
+                     *       "nodeLimitReached": false,
+                     *       "edgeLimitReached": false
+                     *     }
+                     */
+                    "application/json": components["schemas"]["RiDeltaResponse"];
                 };
             };
             /** @description Authentication is required or the access token is invalid. */

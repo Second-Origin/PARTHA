@@ -747,7 +747,7 @@ PRODUCT_CAPABILITIES: tuple[Capability, ...] = (
         "repository-lineage",
         SupportStatus.PARTIAL,
         "Durable lineage grouping repeated imports of the same repository (RFC-0002).",
-        "The `repository_lineages` table, owner-scoped grouping, and duplicate-revision detection run on every import; `GET /repositories/{id}/lineage` and the repository detail page expose the ordered history. Refresh and cross-revision comparison on top of a lineage are not built.",
+        "The `repository_lineages` table, owner-scoped grouping, and duplicate-revision detection run on every import; `GET /repositories/{id}/lineage` and the repository detail page expose the ordered history. Cross-revision comparison over a lineage is available through `product.revision-comparison`. A refresh workflow that re-analyses a lineage's current revision is not built.",
     ),
     _product_capability(
         "service-interactions",
@@ -757,9 +757,24 @@ PRODUCT_CAPABILITIES: tuple[Capability, ...] = (
     ),
     _product_capability(
         "revision-comparison",
+        SupportStatus.PARTIAL,
+        "Cross-revision entity correspondence and structural graph delta (#219).",
+        "`GET /intelligence/v1/snapshots/{id}/delta` compares two sealed snapshots of one repository -- two "
+        "revisions grouped by a lineage, or two snapshots of a single revision -- and classifies node and edge "
+        "differences, resolving moves and renames through tiered correspondence (exact key, qualified name, path "
+        "basename, neighbourhood agreement). A match records the method that proved it and never a confidence "
+        "score; candidates the evidence cannot separate are reported as ambiguous and their endpoints appear as a "
+        "removal and an addition rather than a guess. Each edge difference is attributed to the code or to a "
+        "change in the extractor set. Returned collections are capped while the counts cover every change. "
+        "Rename and move identity recovery across arbitrary refactors is not guaranteed, no severity or ranking "
+        "is produced, and a change-aware blast radius over a delta is not built.",
+    ),
+    _product_capability(
+        "incremental-reanalysis",
         SupportStatus.NOT_ASSESSED,
-        "Incremental re-analysis and revision comparison.",
-        "This capability is planned; the current workflow re-analyses the full repository.",
+        "Incremental re-analysis.",
+        "This capability is planned; the current workflow re-analyses the full repository. Comparing two "
+        "revisions that were each analysed in full is `product.revision-comparison`.",
     ),
 )
 
@@ -873,8 +888,21 @@ PUBLIC_CAPABILITIES: tuple[PublicCapability, ...] = (
         "repository-lineage",
         "Repository lineage",
         PublicStatus.IMPLEMENTED_WITH_DISCLOSED_LIMITS,
-        "Repeated imports of the same repository and branch are grouped into a durable, owner-scoped lineage with duplicate-revision detection (RFC-0002). `GET /repositories/{id}/lineage` returns the ordered history and the repository detail page renders it. Refresh and cross-revision comparison on top of a lineage are not built.",
+        "Repeated imports of the same repository and branch are grouped into a durable, owner-scoped lineage with duplicate-revision detection (RFC-0002). `GET /repositories/{id}/lineage` returns the ordered history and the repository detail page renders it. A refresh workflow that re-analyses a lineage's current revision is not built.",
         ("product.repository-lineage",),
+    ),
+    PublicCapability(
+        "revision-comparison",
+        "Revision comparison",
+        PublicStatus.IMPLEMENTED_WITH_DISCLOSED_LIMITS,
+        "`GET /intelligence/v1/snapshots/{id}/delta` compares two sealed snapshots of the same repository and "
+        "reports added, removed, moved, renamed and modified entities plus added and removed relationships. "
+        "Moves and renames are resolved by tiered correspondence and each match states the rule that proved it; "
+        "there is no confidence score, and candidates the evidence cannot separate are reported as ambiguous "
+        "rather than paired. Every relationship difference is attributed to the code or to a change in the "
+        "extractor set, so an extraction change cannot read as a code change. Identity recovery across arbitrary "
+        "refactors is not guaranteed, and no severity, ranking or change-aware blast radius is produced.",
+        ("product.revision-comparison",),
     ),
     PublicCapability(
         "architecture-authentication",
@@ -949,17 +977,17 @@ PUBLIC_CAPABILITIES: tuple[PublicCapability, ...] = (
         ("product.async-processing",),
     ),
     PublicCapability(
-        "revision-comparison",
-        "Incremental re-analysis and revision comparison",
+        "incremental-reanalysis",
+        "Incremental re-analysis",
         PublicStatus.PLANNED,
-        "The full repository is analysed again; no snapshot-to-snapshot product workflow is available.",
-        ("product.revision-comparison",),
+        "A new revision is analysed in full rather than only where it changed. Comparing two revisions that were each analysed in full is a separate, implemented capability.",
+        ("product.incremental-reanalysis",),
     ),
     PublicCapability(
         "change-impact",
         "Change-impact or blast-radius analysis",
         PublicStatus.IMPLEMENTED_WITH_DISCLOSED_LIMITS,
-        "Owner-scoped traversal over one sealed snapshot's resolved import and dependency edges. It does not compare revisions or calculate churn or trends.",
+        "Owner-scoped traversal over one sealed snapshot's resolved import and dependency edges. This query does not compare revisions or calculate churn or trends; comparing two revisions is a separate capability, and a change-aware blast radius computed from a delta is not built.",
         ("product.change-impact",),
     ),
     PublicCapability(

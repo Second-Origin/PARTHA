@@ -6,11 +6,22 @@ from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import get_current_user, get_snapshot_query_service
 from app.api.openapi import documented_responses
-from app.intelligence.query_service import IMPACT_MAX_DEPTH, SnapshotQueryService
+from app.intelligence.query_service import (
+    DELTA_MAX_CHANGES_PER_COLLECTION,
+    IMPACT_MAX_DEPTH,
+    SnapshotDelta,
+    SnapshotQueryService,
+)
 from app.schemas.intelligence import (
     RiAssertionResponse,
     RiAssertionsResponse,
+    RiComparabilityResponse,
+    RiCorrespondenceLinkResponse,
+    RiCorrespondenceSummaryResponse,
+    RiDeltaResponse,
+    RiEdgeChangeResponse,
     RiEdgeResponse,
+    RiNodeChangeResponse,
     RiEvidenceResponse,
     RiEvidenceResponsePage,
     RiImpactDirectionResponse,
@@ -261,6 +272,139 @@ def get_impact(
         dependents=_impact_direction(impact.snapshot, impact.dependents, evidence, derivations),
         dependencies=_impact_direction(impact.snapshot, impact.dependencies, evidence, derivations),
     )
+
+
+def _delta_response(result: SnapshotDelta) -> RiDeltaResponse:
+    delta = result.delta
+    cap = DELTA_MAX_CHANGES_PER_COLLECTION
+    links = delta.correspondence
+    return RiDeltaResponse(
+        schema_version=result.to_snapshot.schema_version,
+        from_snapshot_id=result.from_snapshot.snapshot_id,
+        to_snapshot_id=result.to_snapshot.snapshot_id,
+        from_revision=result.from_snapshot.revision_value,
+        to_revision=result.to_snapshot.revision_value,
+        comparability=RiComparabilityResponse(
+            producers_differ=delta.producers.producers_differ,
+            config_differs=delta.producers.config_differs,
+            comparable_without_caveat=delta.producers.comparable_without_caveat,
+        ),
+        correspondence=RiCorrespondenceSummaryResponse(
+            matched=len(links.matched),
+            ambiguous=len(links.ambiguous),
+            unmatched_from=len(links.unmatched_from),
+            unmatched_to=len(links.unmatched_to),
+            methods=links.method_counts(),
+        ),
+        ambiguous=[
+            RiCorrespondenceLinkResponse(
+                node_kind=link.node_kind,
+                from_key=link.from_key,
+                to_key=link.to_key,
+                method=link.method,
+                status=link.status,
+                rivals=list(link.rivals),
+            )
+            for link in links.ambiguous[:cap]
+        ],
+        nodes=[
+            RiNodeChangeResponse(
+                node_kind=change.node_kind,
+                change=change.change,
+                from_key=change.from_key,
+                to_key=change.to_key,
+                method=change.method,
+                changed_fields=list(change.changed_fields),
+            )
+            for change in delta.nodes[:cap]
+        ],
+        edges=[
+            RiEdgeChangeResponse(
+                change=change.change,
+                predicate=change.predicate,
+                subject_key=change.subject_key,
+                object_key=change.object_key,
+                producer=change.producer,
+                attributable_to=change.attributable_to,
+                from_subject_key=change.from_subject_key,
+                from_object_key=change.from_object_key,
+            )
+            for change in delta.edges[:cap]
+        ],
+        node_counts=delta.node_counts(),
+        edge_counts=delta.edge_counts(),
+        node_total=result.node_total,
+        edge_total=result.edge_total,
+        node_limit_reached=result.node_limit_reached,
+        edge_limit_reached=result.edge_limit_reached,
+    )
+
+
+@router.get(
+    "/{snapshot_id}/delta",
+    response_model=RiDeltaResponse,
+    responses=documented_responses(
+        200,
+        "Structural delta between two sealed snapshots of one repository, with "
+        "entity correspondence and code-versus-producer attribution.",
+        {
+            "schemaVersion": "ri.v1",
+            "fromSnapshotId": "snap_older",
+            "toSnapshotId": "snap_newer",
+            "fromRevision": "sha256:" + "a" * 8,
+            "toRevision": "sha256:" + "b" * 8,
+            "comparability": {
+                "producersDiffer": False,
+                "configDiffers": False,
+                "comparableWithoutCaveat": True,
+            },
+            "correspondence": {
+                "matched": 2,
+                "ambiguous": 0,
+                "unmatchedFrom": 0,
+                "unmatchedTo": 0,
+                "methods": {"exact_key": 1, "path_basename": 1},
+            },
+            "ambiguous": [],
+            "nodes": [
+                {
+                    "nodeKind": "file",
+                    "change": "moved",
+                    "fromKey": "file:main.py",
+                    "toKey": "file:app/main.py",
+                    "method": "path_basename",
+                    "changedFields": [],
+                }
+            ],
+            "edges": [],
+            "nodeCounts": {"moved": 1},
+            "edgeCounts": {},
+            "nodeTotal": 1,
+            "edgeTotal": 0,
+            "nodeLimitReached": False,
+            "edgeLimitReached": False,
+        },
+        401,
+        404,
+        422,
+        429,
+        500,
+    ),
+)
+def get_delta(
+    snapshot_id: str,
+    to_snapshot_id: Annotated[
+        str,
+        Query(
+            alias="toSnapshotId",
+            min_length=1,
+            max_length=48,
+            description="The newer sealed snapshot to compare against, in the same repository.",
+        ),
+    ],
+    service: SnapshotQueryService = Depends(get_snapshot_query_service),
+) -> RiDeltaResponse:
+    return _delta_response(service.delta(snapshot_id, to_snapshot_id))
 
 
 @router.get(

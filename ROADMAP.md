@@ -17,38 +17,37 @@ making the model stay current and comparable over time.
   registry and the golden benchmark, and documentation is not allowed to drift ahead of the
   code. Widening extractor coverage happens behind that gate, not ahead of it.
 - **Reliability of the core workflow.** Import → analyse → seal → query has to be
-  dependable end to end before history and comparison features are built on top of it.
+  dependable end to end before further history and comparison features are built on top of it.
 
 ## Next
 
 - **Repository refresh.** A product workflow to re-analyse a lineage's current revision and
   seal a new snapshot without a manual re-import — the first step toward the model staying
   current as a codebase evolves.
-- **Cross-revision entity correspondence.** Matching an entity in one snapshot to its
-  counterpart in another (see [RFC-0001 §4.1](docs/architecture/REPOSITORY_INTELLIGENCE_V1_RFC.md#41-principle-and-cross-revision-guarantees)
-  for why stable keys alone are not enough). This is the prerequisite for everything in the
-  "Later" section, and is the subject of a planned RFC — **not yet designed or built**.
+- **Architecture evolution.** How modules, layers, and relationships changed across a
+  lineage, built on the structural delta that now exists.
 
 ## Later
 
-Each of these depends on cross-revision correspondence landing first:
-
-- **Structural graph delta** — a classified `Snapshot A ↔ Snapshot B` diff
-  (`ADDED` / `REMOVED` / `MODIFIED` / `MOVED` / `RENAMED` / …).
-- **Architecture evolution** — how modules, layers, and relationships changed across a
-  lineage.
 - **Change-aware impact analysis** — a blast radius computed from an actual delta between
   two revisions, rather than reachability inside one snapshot.
 - **Incremental indexing** — analysing only what changed instead of the whole repository.
+- **A content-based discriminator for duplicate and anonymous symbols.** Correspondence is
+  weakest exactly where RFC-0001 §15 deferred a semantic discriminator, and closing that gap
+  is a breaking `ri.v2` key-model change.
 
 ## Explicitly out of scope / not claimed today
 
 These are stated plainly so the rest of the documentation can stay concise:
 
-- **No generic two-revision structural graph comparison.** Repository Lineage preserves
-  revision *history*; it does not diff snapshots. See
+- **No guaranteed rename or move identity recovery** across arbitrary refactors. Two
+  snapshots of one repository *can* be compared, and correspondence resolves many moves and
+  renames, but it states the rule behind each match and reports what it cannot separate as
+  ambiguous rather than guessing. Repository Lineage itself still only preserves revision
+  *history*; it does not diff snapshots. See
   [RFC-0002 §1.3](docs/architecture/REPOSITORY_LINEAGE_RFC.md#13-implementation-status).
-- **No guaranteed rename or move identity recovery** across arbitrary refactors.
+- **No severity, ranking, or interpretation of a delta.** It reports what differs, not which
+  differences matter.
 - **No exact historical blast radius.** The current impact query is single-snapshot
   structural reachability, not a change delta.
 - **No universal language coverage.** Deep extraction is Python and TypeScript/JavaScript;
