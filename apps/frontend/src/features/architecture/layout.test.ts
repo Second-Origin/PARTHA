@@ -160,3 +160,24 @@ describe('large-graph edge limiting', () => {
     expect(selectVisibleEdges(all, false, 'web')).toBe(all);
   });
 });
+
+
+describe('heatmap normalization', () => {
+  it('normalizes usage and critical scores against all nodes', () => {
+    const a = { ...node('a', 'business-logic'), dependents: ['b', 'c'] };
+    const b = { ...node('b', 'business-logic'), dependents: ['a', 'c', 'd', 'e'], files: ['1', '2', '3', '4'] };
+    const nodes = [a, b, node('c', 'business-logic')];
+    const usage = getLayoutedElements(nodes, [], { heatmapMode: 'usage', hiddenNodes: new Set(['b']) });
+    const critical = getLayoutedElements(nodes, [], { heatmapMode: 'critical' });
+    expect(usage.nodes.find((n) => n.id === 'a')?.data.heatmapIntensity).toBe(0.5);
+    expect(critical.nodes.find((n) => n.id === 'a')?.data.heatmapIntensity).toBeCloseTo(0.3);
+    expect(critical.nodes.find((n) => n.id === 'b')?.data.heatmapIntensity).toBe(1);
+  });
+  it('keeps zero-dependent nodes at zero', () => {
+    const nodes = [node('a', 'business-logic')];
+    const usage = getLayoutedElements(nodes, [], { heatmapMode: 'usage' });
+    const critical = getLayoutedElements(nodes, [], { heatmapMode: 'critical' });
+    expect(usage.nodes[0].data.heatmapIntensity).toBe(0);
+    expect(critical.nodes[0].data.heatmapIntensity).toBe(0);
+  });
+});
