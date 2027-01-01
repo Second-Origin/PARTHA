@@ -85,7 +85,7 @@ export function getLayoutedElements(
 
   const orderedLayers = getOrderedLayers(filteredNodes, options?.layers);
   const layerPositions = getLayerPositions(filteredNodes, orderedLayers, g, direction);
-  const maxDependents = archNodes.reduce((max, node) => Math.max(max, node.dependents.length), 1);
+  const maxDependents = heatmapMode === 'none' ? 1 : archNodes.reduce((max, node) => Math.max(max, node.dependents.length), 1);
   
   const nodes: ArchFlowNode[] = filteredNodes.map((node) => {
     const pos = layerPositions.get(node.id) || g.node(node.id);
